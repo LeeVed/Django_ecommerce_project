@@ -1,6 +1,10 @@
+from django.conf import settings
 from django.contrib import messages
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse_lazy
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import cache_page
 from django.views.generic import CreateView
 from django.views.generic import DeleteView
 from django.views.generic import DetailView
@@ -10,7 +14,9 @@ from django.views.generic import UpdateView
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 
 from .forms import ProductForm
-from .models import Product
+from .models import Product, Category
+from django.shortcuts import render, get_object_or_404
+from .services import ProductService
 
 
 class HomeView(ListView):
@@ -23,7 +29,18 @@ class HomeView(ListView):
     def get_queryset(self):
         """Показываем только опубликованные продукты"""
 
-        return Product.objects.filter(publishing_status="published")
+        if not settings.CACHE_ENABLED:
+            return Product.objects.filter(publishing_status="published")
+
+        cache_key = "published_products"
+        products = cache.get(cache_key)
+
+        if products is None:
+            products = list(
+                Product.objects.filter(publishing_status="published")
+            )
+            cache.set(cache_key, products, 60 * 15)
+        return products
 
     def get_context_data(self, **kwargs):
         """Добавляем заголовок в контекст"""
@@ -53,7 +70,10 @@ class ProductCreateView(LoginRequiredMixin, CreateView):
 
         form.instance.owner = self.request.user
         messages.success(self.request, "Продукт успешно создан!")
-        return super().form_valid(form)
+        # Очищаем кеш ПОСЛЕ успешного создания
+        response = super().form_valid(form)
+        cache.delete("published_products")
+        return response
 
     def form_invalid(self, form):
         """Действия при невалидной форме"""
@@ -93,7 +113,10 @@ class ProductUpdateView(LoginRequiredMixin, UpdateView):
         """Действия при успешной валидации формы"""
 
         messages.success(self.request, "Продукт успешно обновлен!")
-        return super().form_valid(form)
+        # Очищаем кеш ПОСЛЕ успешного создания
+        response = super().form_valid(form)
+        cache.delete("published_products")
+        return response
 
 
 class ProductDeleteView(LoginRequiredMixin, DeleteView):
@@ -126,7 +149,10 @@ class ProductDeleteView(LoginRequiredMixin, DeleteView):
         """Действия при удалении"""
 
         messages.success(self.request, "Продукт успешно удален!")
-        return super().delete(request, *args, **kwargs)
+        # Очищаем кеш ПОСЛЕ успешного удаления
+        response = super().delete(request, *args, **kwargs)
+        cache.delete("published_products")
+        return response
 
 
 class ContactsView(LoginRequiredMixin, TemplateView):
@@ -139,6 +165,7 @@ class ContactsView(LoginRequiredMixin, TemplateView):
         return context
 
 
+@method_decorator(cache_page(60 * 15), name='dispatch')
 class ProductDetailView(LoginRequiredMixin, DetailView):
     """CBV для отображения детальной информации о товаре только для АВТОРИЗОВАННЫХ"""
 
@@ -164,8 +191,33 @@ class ProductUnpublishView( LoginRequiredMixin, PermissionRequiredMixin, UpdateV
         self.object.publishing_status = "draft"
         self.object.save()
         messages.success(self.request, f"Продукт '{self.object.name}' снят с публикации")
-
-        return super().form_valid(form)
+        # Очищаем кеш ПОСЛЕ успешного снятия с публикации
+        response = super().form_valid(form)
+        cache.delete("published_products")
+        return response
 
     def get_success_url(self):
         return reverse_lazy("catalog:product_detail", kwargs={"pk": self.object.pk})
+
+
+def products_by_category_view(request, category_id):
+    """Представление для отображения продуктов категории"""
+
+    cache_key = f"products_category_{category_id}"
+    # Пытаемся получить из кеша
+    products = cache.get(cache_key)
+    # Если нет в кеше - получаем из БД
+    if products is None:
+        products = ProductService.get_products_by_category(category_id=category_id)
+        cache.set(cache_key, products, 60 * 15)
+
+    # Получаем категорию для заголовка
+    category = get_object_or_404(Category, id=category_id)
+
+    context = {
+        'products': products,
+        'category': category,
+        'title': f'Товары в категории "{category.name}"'
+    }
+
+    return render(request, "catalog/products_by_category.html", context)

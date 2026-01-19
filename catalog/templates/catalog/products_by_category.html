@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+<div class="py-4">
+    <!-- Заголовок -->
+    <h1 class="mb-4">{{ title }}</h1>
+    
+    {% if category.description %}
+    <div class="alert alert-light mb-4">
+        {{ category.description }}
+    </div>
+    {% endif %}
+    
+    <!-- Счетчик товаров -->
+    <p class="text-muted mb-4">
+        Найдено товаров: <strong>{{ products.count }}</strong>
+    </p>
+    
+    <hr class="mb-4">
+    
+    <!-- Список товаров -->
+    {% if products %}
+        <div class="row">
+            {% for product in products %}
+            <div class="col-lg-4 col-md-6 mb-4">
+                <div class="card h-100">
+                    {% if product.image %}
+                    <img src="{{ product.image.url }}" 
+                         class="card-img-top" 
+                         alt="{{ product.name }}"
+                         style="height: 180px; object-fit: cover;">
+                    {% endif %}
+                    
+                    <div class="card-body">
+                        <h5 class="card-title">{{ product.name }}</h5>
+                        <p class="card-text">
+                            {{ product.description|truncatechars:100 }}
+                        </p>
+                        <p class="fw-bold text-primary">{{ product.price }} руб.</p>
+                        
+                        <div class="d-flex justify-content-between align-items-center">
+                            <a href="{% url 'catalog:product_detail' product.pk %}" 
+                               class="btn btn-sm btn-outline-primary">
+                                Подробнее
+                            </a>
+                            <small class="text-muted">
+                                {{ product.created_at|date:"d.m.Y" }}
+                            </small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="alert alert-warning">
+            <h5>В этой категории пока нет товаров</h5>
+            <p class="mb-0">
+                <a href="{% url 'catalog:home' %}" class="btn btn-secondary mt-2">
+                    ← На главную
+                </a>
+            </p>
+        </div>
+    {% endif %}
+    
+    <!-- Кнопка возврата -->
+    <div class="mt-4">
+        <a href="{% url 'catalog:home' %}" class="btn btn-secondary">
+            ← Вернуться на главную
+        </a>
+    </div>
+</div>
+{% endblock %}

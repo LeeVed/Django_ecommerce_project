@@ -103,3 +103,11 @@ AUTH_USER_MODEL = "users.CustomUser"
 LOGIN_URL = '/users/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
+
+CACHES = {
+    'default': {
+        'BACKEND': os.getenv('DJANGO_CACHE_BACKEND'),
+        'LOCATION': os.getenv('REDIS_CACHE_URL'),
+    }
+}
+CACHE_ENABLED = True

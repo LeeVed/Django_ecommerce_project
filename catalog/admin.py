@@ -1,4 +1,8 @@
+from typing import Any
+
 from django.contrib import admin
+from django.http import HttpRequest
+from django.utils.safestring import SafeString
 
 from .models import Category
 from .models import Product
@@ -55,3 +59,16 @@ class ProductAdmin(admin.ModelAdmin):
 
     # быстрое редактирование
     list_editable = ("price", "publishing_status")
+
+    def save_model(self, request: HttpRequest, obj: Any, form: Any, change: Any) -> None:
+        """Сохраняет модель и очищает кеш"""
+
+        super().save_model(request, obj, form, change)
+
+        # Очищаем кеш главной
+        from django.core.cache import cache
+        cache.delete("published_products")
+
+        # Очищаем кеш категории если есть
+        if obj.category:
+            cache.delete(f"products_category_{obj.category.id}")
